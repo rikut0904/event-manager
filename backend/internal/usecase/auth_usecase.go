@@ -12,7 +12,7 @@ import (
 
 type AuthUsecase interface {
 	LinkConnpass(ctx context.Context, userID, connpassID string) error
-	SyncCommonUser(ctx context.Context, commonUserID, email string) (*domain.User, error)
+	SyncClerkUser(ctx context.Context, subject, email string) (*domain.User, error)
 	GetUser(ctx context.Context, userID string) (*domain.User, error)
 }
 
@@ -33,26 +33,23 @@ func (u *authUsecase) LinkConnpass(ctx context.Context, userID, connpassID strin
 	return u.userRepo.UpdateConnpassID(ctx, userID, connpassID)
 }
 
-func (u *authUsecase) SyncCommonUser(ctx context.Context, commonUserID, email string) (*domain.User, error) {
-	if strings.TrimSpace(commonUserID) == "" || strings.TrimSpace(email) == "" {
-		return nil, errors.New("Common IDのユーザー情報が不正です")
+func (u *authUsecase) SyncClerkUser(ctx context.Context, subject, email string) (*domain.User, error) {
+	subject = strings.TrimSpace(subject)
+	email = strings.TrimSpace(email)
+	if subject == "" || email == "" {
+		return nil, errors.New("Clerkユーザー情報が不正です")
 	}
-	user, err := u.userRepo.FindByID(ctx, commonUserID)
-	if err != nil {
-		if !errors.Is(err, gorm.ErrRecordNotFound) {
-			return nil, err
-		}
-		user = &domain.User{ID: commonUserID, Email: email}
-		if err := u.userRepo.Save(ctx, user); err != nil {
-			return nil, err
-		}
-		return user, nil
-	}
-	if user.Email != email {
+
+	user, err := u.userRepo.FindByID(ctx, subject)
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		user = &domain.User{ID: subject, Email: email}
+	} else if err != nil {
+		return nil, err
+	} else if user.Email != email {
 		user.Email = email
-		if err := u.userRepo.Save(ctx, user); err != nil {
-			return nil, err
-		}
+	}
+	if err := u.userRepo.Save(ctx, user); err != nil {
+		return nil, err
 	}
 	return user, nil
 }

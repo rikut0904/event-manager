@@ -2,44 +2,62 @@ package web
 
 import (
 	"net/http"
+	"strings"
 
-	"backend/internal/infrastructure/session"
+	"backend/internal/infrastructure/clerk"
+	"backend/internal/usecase"
 	"github.com/labstack/echo/v4"
 )
 
-func AuthMiddleware(appSession *session.Manager) echo.MiddlewareFunc {
+func AuthMiddleware(clerkClient *clerk.Client, authUsecase usecase.AuthUsecase) echo.MiddlewareFunc {
 	return func(next echo.HandlerFunc) echo.HandlerFunc {
 		return func(c echo.Context) error {
-			if appSession == nil {
-				return echo.NewHTTPError(http.StatusServiceUnavailable, "アプリセッションが設定されていません")
+			if clerkClient == nil {
+				return echo.NewHTTPError(http.StatusServiceUnavailable, "Clerkが設定されていません")
 			}
-			cookie, err := c.Cookie(session.CookieName)
+			token := bearerToken(c.Request().Header.Get(echo.HeaderAuthorization))
+			claims, err := clerkClient.Verify(c.Request().Context(), token)
 			if err != nil {
 				return echo.NewHTTPError(http.StatusUnauthorized, "ログインが必要です")
 			}
-			userID, err := appSession.Verify(cookie.Value)
+			email, err := clerkClient.Email(c.Request().Context(), claims.Subject)
 			if err != nil {
-				return echo.NewHTTPError(http.StatusUnauthorized, "ログインセッションが無効です")
+				return echo.NewHTTPError(http.StatusUnauthorized, "Clerkユーザー情報を取得できません")
 			}
-			c.Set("userID", userID)
+			user, err := authUsecase.SyncClerkUser(c.Request().Context(), claims.Subject, email)
+			if err != nil {
+				return echo.NewHTTPError(http.StatusInternalServerError, "ユーザー情報を同期できません")
+			}
+			c.Set("userID", user.ID)
 			return next(c)
 		}
 	}
 }
 
-func OptionalAuthMiddleware(appSession *session.Manager) echo.MiddlewareFunc {
+func OptionalAuthMiddleware(clerkClient *clerk.Client, authUsecase usecase.AuthUsecase) echo.MiddlewareFunc {
 	return func(next echo.HandlerFunc) echo.HandlerFunc {
 		return func(c echo.Context) error {
-			if appSession == nil {
-				return next(c)
-			}
-			cookie, err := c.Cookie(session.CookieName)
-			if err == nil {
-				if userID, verifyErr := appSession.Verify(cookie.Value); verifyErr == nil {
-					c.Set("userID", userID)
+			if clerkClient != nil {
+				token := bearerToken(c.Request().Header.Get(echo.HeaderAuthorization))
+				if token != "" {
+					if claims, err := clerkClient.Verify(c.Request().Context(), token); err == nil {
+						if email, emailErr := clerkClient.Email(c.Request().Context(), claims.Subject); emailErr == nil {
+							if user, syncErr := authUsecase.SyncClerkUser(c.Request().Context(), claims.Subject, email); syncErr == nil {
+								c.Set("userID", user.ID)
+							}
+						}
+					}
 				}
 			}
 			return next(c)
 		}
 	}
+}
+
+func bearerToken(header string) string {
+	parts := strings.Fields(header)
+	if len(parts) == 2 && strings.EqualFold(parts[0], "bearer") {
+		return parts[1]
+	}
+	return ""
 }

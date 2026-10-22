@@ -1,8 +1,8 @@
 'use client';
 
 import React, { createContext, useContext, useState, useEffect } from 'react';
-import { apiRequest } from '@/lib/api';
-import { COMMON_ID_LOGIN_URL, COMMON_ID_LOGOUT_URL, COMMON_ID_SIGNUP_URL } from '@/lib/auth';
+import { useAuth as useClerkAuth } from '@clerk/nextjs';
+import { apiRequest, setAuthTokenGetter } from '@/lib/api';
 
 interface User {
   id: string;
@@ -26,27 +26,42 @@ interface AuthContextType {
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
+  const { getToken, isLoaded: clerkLoaded, isSignedIn, signOut } = useClerkAuth();
   const [user, setUser] = useState<User | null>(null);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
+    setAuthTokenGetter(getToken);
+    return () => setAuthTokenGetter(null);
+  }, [getToken]);
+
+  useEffect(() => {
+    if (!clerkLoaded) return;
+    if (!isSignedIn) {
+      Promise.resolve().then(() => {
+        setUser(null);
+        setLoading(false);
+      });
+      return;
+    }
+    Promise.resolve().then(() => setLoading(true));
     apiRequest('/api/v1/users/me')
       .then((currentUser) => setUser(currentUser))
       .catch(() => setUser(null))
       .finally(() => setLoading(false));
-  }, []);
+  }, [clerkLoaded, isSignedIn]);
 
-  const login = async (_email: string, _password: string) => {
-    window.location.href = COMMON_ID_LOGIN_URL;
+  const login = async () => {
+    window.location.href = '/signin';
   };
 
-  const signUp = async (_email: string, _password: string) => {
-    window.location.href = COMMON_ID_SIGNUP_URL;
+  const signUp = async () => {
+    window.location.href = '/signup';
   };
 
   const logout = () => {
     setUser(null);
-    window.location.href = COMMON_ID_LOGOUT_URL;
+    void signOut({ redirectUrl: '/' });
   };
 
   const linkConnpass = async (connpassID: string) => {

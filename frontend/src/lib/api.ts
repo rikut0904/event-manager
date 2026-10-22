@@ -6,9 +6,18 @@ if (!API_BASE_URL && typeof window !== 'undefined') {
 
 const BASE_URL = API_BASE_URL || 'http://localhost:8080';
 
+type TokenGetter = () => Promise<string | null>;
+let tokenGetter: TokenGetter | null = null;
+
+export function setAuthTokenGetter(getter: TokenGetter | null) {
+  tokenGetter = getter;
+}
+
 export async function apiRequest(endpoint: string, options: RequestInit = {}) {
+  const token = tokenGetter ? await tokenGetter() : null;
   const headers = {
     'Content-Type': 'application/json',
+    ...(token ? { Authorization: `Bearer ${token}` } : {}),
     ...options.headers,
   };
 

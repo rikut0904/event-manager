@@ -3,9 +3,9 @@ package web
 import (
 	"strings"
 
-	"backend/internal/infrastructure/commonid"
-	"backend/internal/infrastructure/session"
+	"backend/internal/infrastructure/clerk"
 	"backend/internal/interface/handler"
+	"backend/internal/usecase"
 	"github.com/labstack/echo/v4"
 	"github.com/labstack/echo/v4/middleware"
 )
@@ -14,9 +14,9 @@ func NewRouter(
 	healthHandler *handler.HealthHandler,
 	authHandler *handler.AuthHandler,
 	eventHandler *handler.EventHandler,
-	commonID *commonid.Client,
+	clerkClient *clerk.Client,
 	appOrigin string,
-	appSession *session.Manager,
+	authUsecase usecase.AuthUsecase,
 ) *echo.Echo {
 	e := echo.New()
 
@@ -33,20 +33,16 @@ func NewRouter(
 	}))
 
 	e.GET("/health", healthHandler.HealthCheck)
-	e.GET("/auth/callback", authHandler.Callback)
-	e.GET("/auth/logout", authHandler.BeginLogout)
-	e.GET("/auth/logout/callback", authHandler.LogoutCallback)
-	e.GET("/auth/:intent", authHandler.Begin)
-	e.POST("/auth/link-connpass", authHandler.LinkConnpass, AuthMiddleware(appSession))
+	e.POST("/auth/link-connpass", authHandler.LinkConnpass, AuthMiddleware(clerkClient, authUsecase))
 
 	// 公開閲覧用
 	e.GET("/api/v1/events/published", eventHandler.GetPublished)
-	e.GET("/api/v1/events/view/:id", eventHandler.GetByID, OptionalAuthMiddleware(appSession))
+	e.GET("/api/v1/events/view/:id", eventHandler.GetByID, OptionalAuthMiddleware(clerkClient, authUsecase))
 	e.GET("/api/v1/events/public/:display_id", eventHandler.GetPublicByDisplayID)
 
 	// Protected routes
 	r := e.Group("/api/v1")
-	r.Use(AuthMiddleware(appSession))
+	r.Use(AuthMiddleware(clerkClient, authUsecase))
 	r.GET("/users/me", authHandler.CurrentUser)
 
 	// Event routes

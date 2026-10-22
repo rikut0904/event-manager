@@ -28,25 +28,25 @@ func (m *authRepositoryMock) UpdateConnpassID(context.Context, string, string) e
 	return nil
 }
 
-func TestAuthUsecase_SyncCommonUser_CreatesWhenNotFound(t *testing.T) {
+func TestAuthUsecase_SyncClerkUser_CreatesWhenNotFound(t *testing.T) {
 	repo := &authRepositoryMock{findErr: gorm.ErrRecordNotFound}
 	uc := NewAuthUsecase(repo)
 
-	user, err := uc.SyncCommonUser(context.Background(), "common-user-1", "user@example.com")
+	user, err := uc.SyncClerkUser(context.Background(), "clerk-user-1", "user@example.com")
 	if err != nil {
-		t.Fatalf("SyncCommonUser() error = %v", err)
+		t.Fatalf("SyncClerkUser() error = %v", err)
 	}
-	if user == nil || repo.saved == nil || repo.saved.ID != "common-user-1" {
+	if user == nil || repo.saved == nil || repo.saved.ID != "clerk-user-1" {
 		t.Fatalf("user was not created: user=%+v saved=%+v", user, repo.saved)
 	}
 }
 
-func TestAuthUsecase_SyncCommonUser_ReturnsUnexpectedFindError(t *testing.T) {
+func TestAuthUsecase_SyncClerkUser_ReturnsUnexpectedFindError(t *testing.T) {
 	findErr := errors.New("database connection failed")
 	repo := &authRepositoryMock{findErr: findErr}
 	uc := NewAuthUsecase(repo)
 
-	user, err := uc.SyncCommonUser(context.Background(), "common-user-1", "user@example.com")
+	user, err := uc.SyncClerkUser(context.Background(), "clerk-user-1", "user@example.com")
 	if !errors.Is(err, findErr) {
 		t.Fatalf("error = %v, want %v", err, findErr)
 	}

@@ -6,10 +6,11 @@
     "dev": "next dev --webpack -H 0.0.0.0",
     "build": "next build",
     "start": "next start",
-    "lint": "next lint",
+    "lint": "eslint src",
     "fmt": "prettier --write 'src/**/*.{ts,tsx,css,md}'"
   },
   "dependencies": {
+    "@clerk/nextjs": "^7.9.17",
     "lightningcss": "^1.32.0",
     "next": "^16.3.4",
     "react": "19.2.4",
