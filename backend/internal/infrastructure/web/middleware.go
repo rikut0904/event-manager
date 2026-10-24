@@ -20,11 +20,11 @@ func AuthMiddleware(clerkClient *clerk.Client, authUsecase usecase.AuthUsecase) 
 			if err != nil {
 				return echo.NewHTTPError(http.StatusUnauthorized, "ログインが必要です")
 			}
-			email, err := clerkClient.Email(c.Request().Context(), claims.Subject)
+			profile, err := clerkClient.Profile(c.Request().Context(), claims.Subject)
 			if err != nil {
 				return echo.NewHTTPError(http.StatusUnauthorized, "Clerkユーザー情報を取得できません")
 			}
-			user, err := authUsecase.SyncClerkUser(c.Request().Context(), claims.Subject, email)
+			user, err := authUsecase.SyncClerkUser(c.Request().Context(), profile.Subject, profile.Email, profile.Name, profile.Username, profile.AvatarURL)
 			if err != nil {
 				return echo.NewHTTPError(http.StatusInternalServerError, "ユーザー情報を同期できません")
 			}
@@ -41,8 +41,8 @@ func OptionalAuthMiddleware(clerkClient *clerk.Client, authUsecase usecase.AuthU
 				token := bearerToken(c.Request().Header.Get(echo.HeaderAuthorization))
 				if token != "" {
 					if claims, err := clerkClient.Verify(c.Request().Context(), token); err == nil {
-						if email, emailErr := clerkClient.Email(c.Request().Context(), claims.Subject); emailErr == nil {
-							if user, syncErr := authUsecase.SyncClerkUser(c.Request().Context(), claims.Subject, email); syncErr == nil {
+						if profile, profileErr := clerkClient.Profile(c.Request().Context(), claims.Subject); profileErr == nil {
+							if user, syncErr := authUsecase.SyncClerkUser(c.Request().Context(), profile.Subject, profile.Email, profile.Name, profile.Username, profile.AvatarURL); syncErr == nil {
 								c.Set("userID", user.ID)
 							}
 						}

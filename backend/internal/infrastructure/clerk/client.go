@@ -24,6 +24,16 @@ type Claims struct {
 	Subject string
 }
 
+// UserProfile contains the Clerk-managed fields that Event Manager mirrors
+// locally for authorization and application queries.
+type UserProfile struct {
+	Subject   string
+	Email     string
+	Name      string
+	Username  string
+	AvatarURL string
+}
+
 type Client struct {
 	config Config
 	jwks   *jwks.Client
@@ -45,17 +55,59 @@ func New(config Config) (*Client, error) {
 	}, nil
 }
 
-func (c *Client) Email(ctx context.Context, subject string) (string, error) {
+func (c *Client) Profile(ctx context.Context, subject string) (UserProfile, error) {
+	subject = strings.TrimSpace(subject)
+	if subject == "" {
+		return UserProfile{}, ErrInvalidToken
+	}
 	profile, err := c.users.Get(ctx, subject)
 	if err != nil || profile.PrimaryEmailAddressID == nil {
-		return "", ErrInvalidToken
+		return UserProfile{}, ErrInvalidToken
 	}
+	if profile.ID != "" && profile.ID != subject {
+		return UserProfile{}, ErrInvalidToken
+	}
+
+	email := ""
 	for _, address := range profile.EmailAddresses {
 		if address != nil && address.ID == *profile.PrimaryEmailAddressID {
-			return strings.TrimSpace(address.EmailAddress), nil
+			email = strings.TrimSpace(address.EmailAddress)
+			break
 		}
 	}
-	return "", ErrInvalidToken
+	if email == "" {
+		return UserProfile{}, ErrInvalidToken
+	}
+
+	name := strings.TrimSpace(strings.Join(nonEmpty(
+		value(profile.FirstName),
+		value(profile.LastName),
+	), " "))
+
+	return UserProfile{
+		Subject:   subject,
+		Email:     email,
+		Name:      name,
+		Username:  value(profile.Username),
+		AvatarURL: value(profile.ImageURL),
+	}, nil
+}
+
+func value(value *string) string {
+	if value == nil {
+		return ""
+	}
+	return strings.TrimSpace(*value)
+}
+
+func nonEmpty(values ...string) []string {
+	result := make([]string, 0, len(values))
+	for _, item := range values {
+		if item != "" {
+			result = append(result, item)
+		}
+	}
+	return result
 }
 
 func (c *Client) Verify(ctx context.Context, token string) (Claims, error) {
