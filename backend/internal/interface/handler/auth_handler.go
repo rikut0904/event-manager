@@ -1,13 +1,11 @@
 package handler
 
 import (
-	"log"
 	"net/http"
 	"net/url"
 	"strings"
-	"time"
 
-	"backend/internal/infrastructure/commonid"
+	"backend/internal/infrastructure/auth"
 	"backend/internal/infrastructure/session"
 	"backend/internal/usecase"
 	"github.com/labstack/echo/v4"
@@ -15,108 +13,41 @@ import (
 
 type AuthHandler struct {
 	authUsecase usecase.AuthUsecase
-	commonID    *commonid.Client
+	identity    *auth.Client
 	appSession  *session.Manager
 	frontendURL string
 }
 
-func NewAuthHandler(u usecase.AuthUsecase, commonIDClient *commonid.Client, frontendOrigin string, appSession *session.Manager) *AuthHandler {
-	return &AuthHandler{authUsecase: u, commonID: commonIDClient, appSession: appSession, frontendURL: strings.TrimRight(frontendOrigin, "/")}
+func NewAuthHandler(u usecase.AuthUsecase, identityClient *auth.Client, frontendOrigin string, appSession *session.Manager) *AuthHandler {
+	return &AuthHandler{authUsecase: u, identity: identityClient, appSession: appSession, frontendURL: strings.TrimRight(frontendOrigin, "/")}
 }
 
 func (h *AuthHandler) Begin(c echo.Context) error {
-	if h.commonID == nil {
-		return echo.NewHTTPError(http.StatusServiceUnavailable, "Common IDが設定されていません")
-	}
 	intent := c.Param("intent")
-	authURL, pending, err := h.commonID.Begin(intent)
-	if err != nil {
-		return echo.NewHTTPError(http.StatusBadRequest, err.Error())
+	if intent != "login" && intent != "signup" {
+		return echo.NewHTTPError(404)
 	}
-	pendingCookie, err := h.appSession.IssueOAuthPending(session.OAuthPending{
-		State:       pending.State,
-		Verifier:    pending.Verifier,
-		ClientID:    pending.ClientID,
-		RedirectURI: pending.RedirectURI,
-		BackPath:    safeBackPath(c.QueryParam("back_path")),
-		ExpiresAt:   pending.ExpiresAt.Unix(),
-	})
-	if err != nil {
-		return echo.NewHTTPError(http.StatusInternalServerError, "認証状態を保存できません")
-	}
-	c.SetCookie(pendingCookie)
-	return c.Redirect(http.StatusFound, authURL)
+	return h.identity.Page(c, intent == "signup")
 }
-
 func (h *AuthHandler) Callback(c echo.Context) error {
-	if h.commonID == nil {
-		return echo.NewHTTPError(http.StatusServiceUnavailable, "Common IDが設定されていません")
-	}
-	pendingCookie, err := c.Cookie(session.OAuthPendingCookieName)
+	id, u, err := h.identity.Verify(c)
 	if err != nil {
-		return echo.NewHTTPError(http.StatusBadRequest, "認証状態が見つかりません。もう一度お試しください")
+		return err
 	}
-	pendingData, err := h.appSession.VerifyOAuthPending(pendingCookie.Value)
-	c.SetCookie(h.appSession.ClearOAuthPendingCookie())
-	if err != nil {
-		return echo.NewHTTPError(http.StatusBadRequest, "認証状態の有効期限が切れています。もう一度お試しください")
-	}
-	pending := commonid.Pending{State: pendingData.State, Verifier: pendingData.Verifier, ClientID: pendingData.ClientID, RedirectURI: pendingData.RedirectURI, ExpiresAt: time.Unix(pendingData.ExpiresAt, 0)}
-	commonUser, err := h.commonID.Exchange(c.Request().Context(), c.QueryParams(), pending)
-	if err != nil {
-		log.Printf("Common ID token exchange failed: %v", err)
-		return echo.NewHTTPError(http.StatusUnauthorized, "Common IDとの認証に失敗しました")
-	}
-	if _, err := h.authUsecase.SyncCommonUser(c.Request().Context(), commonUser.CommonUserID, commonUser.Email); err != nil {
+	if _, err := h.authUsecase.SyncFirebaseUser(c.Request().Context(), id, u.Email); err != nil {
 		return echo.NewHTTPError(http.StatusInternalServerError, "ユーザー情報を保存できませんでした")
 	}
-	appCookie, err := h.appSession.Issue(commonUser.CommonUserID)
+	appCookie, err := h.appSession.Issue(id)
 	if err != nil {
 		return echo.NewHTTPError(http.StatusInternalServerError, "アプリセッションを発行できませんでした")
 	}
 	c.SetCookie(appCookie)
-	backPath := pendingData.BackPath
-	if backPath == "" {
-		backPath = "/home"
-	}
-	return c.Redirect(http.StatusFound, h.frontendRedirect(backPath))
+	return c.JSON(200, map[string]string{"next": h.frontendRedirect("/home")})
 }
-
-func (h *AuthHandler) AuthCallback(c echo.Context) error {
-	return h.Callback(c)
-}
-
 func (h *AuthHandler) BeginLogout(c echo.Context) error {
 	c.SetCookie(h.appSession.ClearCookie())
-	if h.commonID == nil {
-		return c.Redirect(http.StatusFound, h.frontendRedirect("/"))
-	}
-	logoutURL, state, err := h.commonID.BeginLogout()
-	if err != nil {
-		return echo.NewHTTPError(http.StatusInternalServerError, "ログアウトを開始できません")
-	}
-	logoutCookie, err := h.appSession.IssueOAuthLogoutState(state, time.Now().UTC().Add(10*time.Minute))
-	if err != nil {
-		return echo.NewHTTPError(http.StatusInternalServerError, "ログアウト状態を保存できません")
-	}
-	c.SetCookie(logoutCookie)
-	return c.Redirect(http.StatusFound, logoutURL)
+	return c.Redirect(302, h.frontendRedirect("/"))
 }
-
-func (h *AuthHandler) LogoutCallback(c echo.Context) error {
-	c.SetCookie(h.appSession.ClearCookie())
-	logoutCookie, err := c.Cookie(session.OAuthLogoutStateCookieName)
-	if err != nil {
-		return echo.NewHTTPError(http.StatusBadRequest, "ログアウトを確認できません")
-	}
-	expected, err := h.appSession.VerifyOAuthLogoutState(logoutCookie.Value)
-	c.SetCookie(h.appSession.ClearOAuthLogoutStateCookie())
-	if err != nil || c.QueryParam("state") != expected.State || (c.QueryParam("logout") != "success" && c.QueryParam("result") != "success") {
-		return echo.NewHTTPError(http.StatusBadRequest, "ログアウトを確認できません")
-	}
-	return c.Redirect(http.StatusFound, h.frontendRedirect("/"))
-}
-
 func (h *AuthHandler) frontendRedirect(path string) string {
 	if h.frontendURL == "" {
 		return path
@@ -126,13 +57,6 @@ func (h *AuthHandler) frontendRedirect(path string) string {
 		return h.frontendURL + "/"
 	}
 	return h.frontendURL + path
-}
-
-func safeBackPath(path string) string {
-	if path == "" || path[0] != '/' || (len(path) > 1 && path[1] == '/') {
-		return "/home"
-	}
-	return path
 }
 
 func (h *AuthHandler) CurrentUser(c echo.Context) error {

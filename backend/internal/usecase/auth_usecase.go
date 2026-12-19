@@ -12,7 +12,7 @@ import (
 
 type AuthUsecase interface {
 	LinkConnpass(ctx context.Context, userID, connpassID string) error
-	SyncCommonUser(ctx context.Context, commonUserID, email string) (*domain.User, error)
+	SyncFirebaseUser(ctx context.Context, appUserID, email string) (*domain.User, error)
 	GetUser(ctx context.Context, userID string) (*domain.User, error)
 }
 
@@ -33,16 +33,16 @@ func (u *authUsecase) LinkConnpass(ctx context.Context, userID, connpassID strin
 	return u.userRepo.UpdateConnpassID(ctx, userID, connpassID)
 }
 
-func (u *authUsecase) SyncCommonUser(ctx context.Context, commonUserID, email string) (*domain.User, error) {
-	if strings.TrimSpace(commonUserID) == "" || strings.TrimSpace(email) == "" {
-		return nil, errors.New("Common IDのユーザー情報が不正です")
+func (u *authUsecase) SyncFirebaseUser(ctx context.Context, appUserID, email string) (*domain.User, error) {
+	if strings.TrimSpace(appUserID) == "" || strings.TrimSpace(email) == "" {
+		return nil, errors.New("Firebase のユーザー情報が不正です")
 	}
-	user, err := u.userRepo.FindByID(ctx, commonUserID)
+	user, err := u.userRepo.FindByID(ctx, appUserID)
 	if err != nil {
 		if !errors.Is(err, gorm.ErrRecordNotFound) {
 			return nil, err
 		}
-		user = &domain.User{ID: commonUserID, Email: email}
+		user = &domain.User{ID: appUserID, Email: email}
 		if err := u.userRepo.Save(ctx, user); err != nil {
 			return nil, err
 		}

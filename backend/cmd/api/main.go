@@ -8,7 +8,7 @@ import (
 	"strconv"
 	"time"
 
-	"backend/internal/infrastructure/commonid"
+	"backend/internal/infrastructure/auth"
 	"backend/internal/infrastructure/database"
 	"backend/internal/infrastructure/session"
 	"backend/internal/infrastructure/web"
@@ -41,19 +41,10 @@ func main() {
 
 	// Infrastructure
 	db := database.NewDB()
-	commonID, err := commonid.New(commonid.Config{
-		Origin:            envOrDefault("COMMON_ID_ORIGIN", "http://localhost:13000"),
-		APIOrigin:         envOrDefault("COMMON_ID_API_ORIGIN", "http://localhost:18080"),
-		ClientID:          os.Getenv("COMMON_ID_CLIENT_ID"),
-		RedirectURI:       envOrDefault("COMMON_ID_REDIRECT_URI", "http://localhost:8080/auth/callback"),
-		LogoutRedirectURI: envOrDefault("COMMON_ID_LOGOUT_REDIRECT_URI", "http://localhost:8080/auth/logout/callback"),
-		APIKey:            os.Getenv("COMMON_ID_API_KEY"),
-	})
+	identity, err := auth.New()
 	if err != nil {
-		log.Printf("WARNING: Common ID is not configured: %v", err)
-		commonID = nil
+		log.Fatal(err)
 	}
-
 	// Repositories
 	userRepo := repository.NewUserRepository(db)
 	eventRepo := repository.NewEventRepository(db)
@@ -65,7 +56,7 @@ func main() {
 
 	// Handlers
 	healthHandler := handler.NewHealthHandler(healthUsecase)
-	authHandler := handler.NewAuthHandler(authUsecase, commonID, appOrigin, appSession)
+	authHandler := handler.NewAuthHandler(authUsecase, identity, appOrigin, appSession)
 	eventHandler := handler.NewEventHandler(eventUsecase)
 
 	// Background Tasks: 終了時刻を過ぎたイベントを自動で finished に更新
@@ -85,7 +76,7 @@ func main() {
 	}
 
 	// Router
-	e := web.NewRouter(healthHandler, authHandler, eventHandler, commonID, appOrigin, appSession)
+	e := web.NewRouter(healthHandler, authHandler, eventHandler, appOrigin, appSession)
 
 	port := os.Getenv("PORT")
 	if port == "" {
