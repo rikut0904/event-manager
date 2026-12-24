@@ -3,7 +3,6 @@ package web
 import (
 	"strings"
 
-	"backend/internal/infrastructure/commonid"
 	"backend/internal/infrastructure/session"
 	"backend/internal/interface/handler"
 	"github.com/labstack/echo/v4"
@@ -14,7 +13,6 @@ func NewRouter(
 	healthHandler *handler.HealthHandler,
 	authHandler *handler.AuthHandler,
 	eventHandler *handler.EventHandler,
-	commonID *commonid.Client,
 	appOrigin string,
 	appSession *session.Manager,
 ) *echo.Echo {
@@ -33,9 +31,9 @@ func NewRouter(
 	}))
 
 	e.GET("/health", healthHandler.HealthCheck)
-	e.GET("/auth/callback", authHandler.Callback)
+	e.POST("/auth/callback", authHandler.Callback)
 	e.GET("/auth/logout", authHandler.BeginLogout)
-	e.GET("/auth/logout/callback", authHandler.LogoutCallback)
+
 	e.GET("/auth/:intent", authHandler.Begin)
 	e.POST("/auth/link-connpass", authHandler.LinkConnpass, AuthMiddleware(appSession))
 

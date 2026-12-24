@@ -2,7 +2,7 @@
 
 import React, { createContext, useContext, useState, useEffect } from 'react';
 import { apiRequest } from '@/lib/api';
-import { COMMON_ID_LOGIN_URL, COMMON_ID_LOGOUT_URL, COMMON_ID_SIGNUP_URL } from '@/lib/auth';
+import { AUTH_LOGIN_URL, AUTH_LOGOUT_URL, AUTH_SIGNUP_URL } from '@/lib/auth';
 
 interface User {
   id: string;
@@ -37,16 +37,16 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const login = async (_email: string, _password: string) => {
-    window.location.href = COMMON_ID_LOGIN_URL;
+    window.location.href = AUTH_LOGIN_URL;
   };
 
   const signUp = async (_email: string, _password: string) => {
-    window.location.href = COMMON_ID_SIGNUP_URL;
+    window.location.href = AUTH_SIGNUP_URL;
   };
 
   const logout = () => {
     setUser(null);
-    window.location.href = COMMON_ID_LOGOUT_URL;
+    window.location.href = AUTH_LOGOUT_URL;
   };
 
   const linkConnpass = async (connpassID: string) => {

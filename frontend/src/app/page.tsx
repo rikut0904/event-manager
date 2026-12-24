@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { useAuth } from '@/contexts/AuthContext';
-import { COMMON_ID_LOGIN_URL, COMMON_ID_SIGNUP_URL } from '@/lib/auth';
+import { AUTH_LOGIN_URL, AUTH_SIGNUP_URL } from '@/lib/auth';
 
 export default function LandingPage() {
   const { user } = useAuth();
@@ -18,12 +18,12 @@ export default function LandingPage() {
               ホーム
             </Link>
           ) : (
-            <a href={COMMON_ID_LOGIN_URL} className="text-sm font-medium text-gray-500 hover:text-gray-900 transition-colors">
+            <a href={AUTH_LOGIN_URL} className="text-sm font-medium text-gray-500 hover:text-gray-900 transition-colors">
               ログイン
             </a>
           )}
           {!user && (
-            <a href={COMMON_ID_SIGNUP_URL} className="px-4 py-2 bg-blue-600 text-white text-sm font-medium rounded-lg hover:bg-blue-700 transition-colors">
+            <a href={AUTH_SIGNUP_URL} className="px-4 py-2 bg-blue-600 text-white text-sm font-medium rounded-lg hover:bg-blue-700 transition-colors">
               無料で始める
             </a>
           )}
@@ -44,14 +44,14 @@ export default function LandingPage() {
           >
             ホームへ移動
           </Link> : <a
-            href={COMMON_ID_SIGNUP_URL}
+            href={AUTH_SIGNUP_URL}
             className="px-8 py-4 bg-blue-600 text-white font-bold rounded-xl hover:bg-blue-700 transition-all shadow-xl shadow-blue-100 text-center"
           >
             無料でアカウント作成
           </a>}
           {!user && (
             <a
-              href={COMMON_ID_LOGIN_URL}
+              href={AUTH_LOGIN_URL}
               className="px-8 py-4 bg-white text-gray-600 border border-gray-100 font-bold rounded-xl hover:bg-gray-50 transition-all text-center"
             >
               ログイン
